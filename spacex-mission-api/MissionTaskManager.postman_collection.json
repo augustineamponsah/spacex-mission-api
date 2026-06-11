@@ -1,0 +1,638 @@
+{
+  "info": {
+    "name": "🚀 Mission Task Manager API",
+    "description": "Complete Postman collection for the Mission Task Manager API.\n\nIncludes:\n- Health checks\n- Full CRUD for Tasks\n- SpaceX launch browsing\n- Redis cache status\n\nBase URL: http://localhost:8000\n\nRun the API first:\n  uvicorn main:app --reload",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string",
+      "description": "Change this if your API runs on a different host/port"
+    },
+    {
+      "key": "task_id",
+      "value": "1",
+      "type": "string",
+      "description": "Updated automatically after creating a task"
+    }
+  ],
+  "item": [
+    {
+      "name": "🏥 Health",
+      "item": [
+        {
+          "name": "Root Health Check",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/",
+              "host": ["{{base_url}}"],
+              "path": [""]
+            },
+            "description": "Quick check the API is alive. Returns status ok + a map of all routes."
+          },
+          "response": []
+        },
+        {
+          "name": "Detailed Health (DB + Redis)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Shows detailed health of PostgreSQL and Redis. Includes Redis memory usage, hit/miss stats."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "📋 Tasks — CRUD",
+      "item": [
+        {
+          "name": "Create Task (no SpaceX link)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) {",
+                  "  pm.collectionVariables.set('task_id', json.id);",
+                  "  console.log('Saved task_id:', json.id);",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Has id', () => pm.expect(json.id).to.be.a('number'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Pre-launch checklist\",\n  \"description\": \"Verify all systems are go before launch\",\n  \"priority\": \"high\",\n  \"status\": \"pending\",\n  \"due_date\": \"2025-12-01\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""]
+            },
+            "description": "Creates a new task without a SpaceX link. The test script automatically saves the returned id as {{task_id}} for use in other requests."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Task (linked to SpaceX flight #89)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) {",
+                  "  pm.collectionVariables.set('task_id', json.id);",
+                  "}",
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Has spacex_mission', () => pm.expect(json.spacex_mission).to.be.a('string'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Review Crew Dragon telemetry\",\n  \"description\": \"Analyse all systems during ascent phase of Demo-2\",\n  \"priority\": \"high\",\n  \"status\": \"pending\",\n  \"spacex_flight_no\": 89\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""]
+            },
+            "description": "Creates a task linked to SpaceX flight #89 (Crew Dragon Demo-2). The API validates the flight exists and stores the mission name automatically."
+          },
+          "response": []
+        },
+        {
+          "name": "List All Tasks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Has total field', () => pm.expect(json.total).to.be.a('number'));",
+                  "pm.test('Has results array', () => pm.expect(json.results).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""]
+            },
+            "description": "Returns all tasks with pagination metadata (total, limit, offset)."
+          },
+          "response": []
+        },
+        {
+          "name": "List Tasks — Filter by Status (pending)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/?status=pending",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""],
+              "query": [
+                { "key": "status", "value": "pending" }
+              ]
+            },
+            "description": "Returns only pending tasks."
+          },
+          "response": []
+        },
+        {
+          "name": "List Tasks — Filter by Priority (high)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/?priority=high",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""],
+              "query": [
+                { "key": "priority", "value": "high" }
+              ]
+            },
+            "description": "Returns only high-priority tasks."
+          },
+          "response": []
+        },
+        {
+          "name": "List Tasks — SpaceX Linked Only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/?linked_to_spacex=true",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""],
+              "query": [
+                { "key": "linked_to_spacex", "value": "true" }
+              ]
+            },
+            "description": "Returns only tasks that are linked to a SpaceX launch."
+          },
+          "response": []
+        },
+        {
+          "name": "List Tasks — Paginated (page 2)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/?limit=5&offset=5",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""],
+              "query": [
+                { "key": "limit",  "value": "5" },
+                { "key": "offset", "value": "5" }
+              ]
+            },
+            "description": "Returns tasks 6–10 (second page of 5 results)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Task by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('ID matches', () => pm.expect(json.id).to.equal(parseInt(pm.collectionVariables.get('task_id'))));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Returns a single task. Uses {{task_id}} saved from the Create request."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Task — Change Status to in_progress",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status updated', () => pm.expect(pm.response.json().status).to.equal('in_progress'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Partial update — only sends the fields you want to change."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Task — Mark as Done",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Task — Link to SpaceX Flight",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spacex_flight_no\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Links this task to SpaceX flight #1 (FalconSat). Mission name is fetched and saved automatically."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Task — Unlink SpaceX Mission",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spacex_flight_no\": null\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Removes the SpaceX link from this task."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Task's Linked SpaceX Launch",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}/launch",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}", "launch"]
+            },
+            "description": "Returns live SpaceX API data for the launch linked to this task. First call hits SpaceX API, subsequent calls come from Redis cache."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Permanently deletes the task. Returns 204 No Content on success."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Deleted Task (expect 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 404 after delete', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/{{task_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "{{task_id}}"]
+            },
+            "description": "Confirms the task was deleted — should return 404."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "🚀 SpaceX Launches",
+      "item": [
+        {
+          "name": "List All Launches",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches"]
+            },
+            "description": "Returns the first 20 SpaceX launches. First call hits SpaceX API and stores result in Redis. Second call returns from Redis instantly."
+          },
+          "response": []
+        },
+        {
+          "name": "Filter Launches by Date Range",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches?start_date=2020-01-01&end_date=2020-12-31",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches"],
+              "query": [
+                { "key": "start_date", "value": "2020-01-01", "description": "ISO-8601 start date (inclusive)" },
+                { "key": "end_date",   "value": "2020-12-31", "description": "ISO-8601 end date (inclusive)" }
+              ]
+            },
+            "description": "Returns all SpaceX launches within a specific date range. Edit start_date and end_date to query any window."
+          },
+          "response": []
+        },
+        {
+          "name": "Filter Launches — Date Range + Successful",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches?start_date=2019-01-01&end_date=2021-12-31&success=true",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches"],
+              "query": [
+                { "key": "start_date", "value": "2019-01-01" },
+                { "key": "end_date",   "value": "2021-12-31" },
+                { "key": "success",    "value": "true" }
+              ]
+            },
+            "description": "Combines date range + success filter. Shows only successful launches between 2019 and 2021."
+          },
+          "response": []
+        },
+        {
+          "name": "List Launches — Past Only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches?upcoming=false",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches"],
+              "query": [
+                { "key": "upcoming", "value": "false" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Launches — Upcoming Only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches?upcoming=true",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches"],
+              "query": [
+                { "key": "upcoming", "value": "true" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Launches — Successful Only",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches?success=true",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches"],
+              "query": [
+                { "key": "success", "value": "true" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Latest Launch",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches/latest",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches", "latest"]
+            },
+            "description": "Returns the most recent SpaceX launch. Cached in Redis for 5 minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Launch by Flight Number (#1 — FalconSat)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches/1",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches", "1"]
+            },
+            "description": "Returns SpaceX flight #1 — the very first Falcon 1 launch in 2006."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Launch by Flight Number (#89 — Crew Dragon)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches/89",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches", "89"]
+            },
+            "description": "Returns Crew Dragon Demo-2 — the first crewed SpaceX mission."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Launch — Invalid Number (expect 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 404 for unknown flight', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/spacex/launches/99999",
+              "host": ["{{base_url}}"],
+              "path": ["spacex", "launches", "99999"]
+            },
+            "description": "Tests the 404 response for a flight number that doesn't exist."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "❌ Error Handling",
+      "item": [
+        {
+          "name": "Create Task — Invalid Status (expect 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 422 for bad status', () => pm.response.to.have.status(422));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bad task\",\n  \"status\": \"flying\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""]
+            },
+            "description": "Sends an invalid status value — should return 422 Unprocessable Entity with a clear error message."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Task — Missing Title (expect 422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"high\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/tasks/",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", ""]
+            },
+            "description": "Title is required — should return 422."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Task — Not Found (expect 404)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/tasks/999999",
+              "host": ["{{base_url}}"],
+              "path": ["tasks", "999999"]
+            },
+            "description": "Should return 404 for a task that doesn't exist."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
